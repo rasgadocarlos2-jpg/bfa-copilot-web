@@ -1,34 +1,35 @@
-app = "bfa-copiloto"
-primary_region = "mad"   # Madrid, perto de Angola. Alternativas: cdg (Paris), lhr (Londres).
+# fly.toml app configuration file generated for bfa-copiloto on 2026-12-14T00:54:42Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'bfa-copiloto'
+primary_region = 'fra'
 
 [build]
-  dockerfile = "Dockerfile"
+  dockerfile = 'Dockerfile'
+
+[deploy]
+  strategy = 'immediate'
 
 [env]
-  PORT = "8080"
-  BFA_PROFILE = "copilot"
-  BFA_MCP_COMMAND = "python"
-  BFA_MCP_ARGS = "-m server"
-  LLM_PROVIDER = "groq"
-  GROQ_MODEL = "openai/gpt-oss-120b"
-  APP_USER = "bfa"
-
-# Secrets definidos via `flyctl secrets set`:
-#   GROQ_API_KEY=gsk_...
-#   APP_PASSWORD=...
+  APP_USER = 'bfa'
+  BFA_MCP_ARGS = '-m server'
+  BFA_MCP_COMMAND = 'python'
+  BFA_PROFILE = 'copilot'
+  GROQ_MODEL = 'openai/gpt-oss-120b'
+  LLM_PROVIDER = 'groq'
+  PORT = '8080'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "stop"    # adormece quando sem tráfego → 0 Kz em idle
+  auto_stop_machines = 'stop'
   auto_start_machines = true
   min_machines_running = 0
-  processes = ["app"]
+  processes = ['app']
 
 [[vm]]
-  cpu_kind = "shared"
+  cpu_kind = 'shared'
   cpus = 1
   memory_mb = 512
-
-[deploy]
-  strategy = "immediate"
