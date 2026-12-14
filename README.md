@@ -1,5 +1,18 @@
 # BFA Copiloto Web
 
+## 🌐 Demo ao vivo
+
+**https://bfa-copiloto.fly.dev**
+
+Protegida por utilizador e palavra-passe para evitar abuso do LLM.
+Para testar, contacte **rasgadocarlos2@gmail.com** com uma linha a dizer
+quem é e que quer experimentar — envio as credenciais por email no mesmo dia.
+
+Primeira resposta demora alguns segundos (a máquina adormece quando
+ninguém usa; acorda ao primeiro pedido).
+
+---
+
 **Camada de produto open-source sobre o servidor MCP [`bfa-mcp`](https://github.com/rasgadocarlos2-jpg/bfa-mcp).**
 
 Uma página web de chat onde um gestor de balcão, colaborador do call center ou
