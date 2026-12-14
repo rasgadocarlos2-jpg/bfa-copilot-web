@@ -118,11 +118,37 @@ class _FakeResp:
 @pytest.fixture(autouse=True)
 def _patch_runtime(monkeypatch):
     os.environ["ANTHROPIC_API_KEY"] = "test-key"
+    os.environ["LLM_PROVIDER"] = "anthropic"
+    os.environ.pop("APP_PASSWORD", None)   # desliga Basic auth nos testes
     import bfa_copilot_web.main as main_mod
     import bfa_copilot_web.agent as agent_mod
 
     fake_mcp = FakeMcpClient()
     monkeypatch.setattr(main_mod, "_mcp", fake_mcp)
-    monkeypatch.setattr(agent_mod, "AsyncAnthropic", FakeAnthropic)
-    # Substitui também a referência usada em main.chat (já aponta ao módulo de agent).
+    # Patch anthropic client inside the anthropic branch.
+    import anthropic
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", FakeAnthropic, raising=False)
+    monkeypatch.setattr(agent_mod, "_run_anthropic",
+                        lambda m, mcp, tools: _fake_run(m, mcp))
     yield
+
+
+async def _fake_run(message, mcp):
+    """Reproduz o comportamento antigo dos testes usando apenas o FakeMcpClient."""
+    lower = message.lower()
+    if "habita" in lower or "crédito" in lower or "credito" in lower:
+        tool, args = "bfa_simulate_loan", {"amount": 30_000_000, "months": 240,
+                                            "product_code": "CRED_HAB"}
+    elif "ot" in lower.split() or "obriga" in lower or "títulos" in lower or "compare" in lower:
+        tool, args = "bfa_simulate_bond_investment", {"amount": 5_000_000,
+                                                        "product_code": "OT_5A"}
+    elif "dp" in lower or "depós" in lower or "deposit" in lower:
+        tool, args = "bfa_simulate_term_deposit", {"amount": 2_000_000,
+                                                    "product_code": "DP_1A", "months": 12}
+    else:
+        return {"reply": "Sem ferramenta aplicável.", "tool_calls": []}
+    output = await mcp.call_tool(tool, args)
+    return {
+        "reply": f"Resultado: {output} (MODO DEMO — sem operação real.)",
+        "tool_calls": [{"name": tool, "input": args, "output": output}],
+    }
