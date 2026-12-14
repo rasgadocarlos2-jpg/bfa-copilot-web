@@ -1,0 +1,78 @@
+"""FastAPI app — /chat endpoint + estáticos."""
+from __future__ import annotations
+
+import logging
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from .agent import run_chat
+from .mcp_client import BfaMcpClient
+
+load_dotenv()
+log = logging.getLogger("bfa_copilot_web")
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "web"
+
+_mcp = BfaMcpClient()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await _mcp.start()
+    try:
+        yield
+    finally:
+        await _mcp.stop()
+
+
+app = FastAPI(title="BFA Copiloto Web", version="0.1.0", lifespan=lifespan)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    tool_calls: list[dict] = []
+
+
+@app.get("/api/health")
+async def health() -> dict:
+    return {"ok": True, "profile": os.getenv("BFA_PROFILE", "copilot")}
+
+
+@app.get("/api/tariff")
+async def tariff() -> dict:
+    try:
+        text = await _mcp.call_tool("bfa_tariff_info", {})
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"info": text}
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+async def chat(req: ChatRequest) -> ChatResponse:
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        raise HTTPException(status_code=500, detail="ANTHROPIC_API_KEY não configurada.")
+    try:
+        result = await run_chat(req.message, mcp=_mcp)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("chat failed")
+        raise HTTPException(status_code=500, detail=f"Erro no agente: {exc}") from exc
+    return ChatResponse(**result)
+
+
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    @app.get("/")
+    async def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
