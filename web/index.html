@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>BFA Copiloto Financeiro — Demo</title>
+<link rel="stylesheet" href="/static/styles.css" />
+<script defer src="https://unpkg.com/alpinejs@3.14.1/dist/cdn.min.js"></script>
+</head>
+<body x-data="chat()" x-init="init()">
+<header>
+  <div class="brand">
+    <div class="logo">BFA</div>
+    <div>
+      <h1>Copiloto Financeiro</h1>
+      <span class="subtitle">Demo não-oficial · baseada em preçário público</span>
+    </div>
+  </div>
+  <div class="tariff" x-text="tariffBadge">preçário: a carregar…</div>
+</header>
+
+<main>
+  <div class="demo-banner">
+    MODO DEMO — nenhuma operação real é executada. Todos os cálculos usam o preçário v71 público do BFA.
+  </div>
+
+  <div class="messages" x-ref="msgs">
+    <template x-for="(m, i) in messages" :key="i">
+      <div class="msg" :class="m.role">
+        <div class="bubble">
+          <div class="role" x-text="m.role === 'user' ? 'Você' : 'Copiloto'"></div>
+          <div class="text" x-text="m.text"></div>
+          <template x-if="m.tool_calls && m.tool_calls.length">
+            <details class="tools">
+              <summary x-text="`Ferramentas chamadas (${m.tool_calls.length})`"></summary>
+              <template x-for="(t, j) in m.tool_calls" :key="j">
+                <div class="tool">
+                  <code x-text="t.name"></code>
+                  <pre x-text="JSON.stringify(t.input, null, 2)"></pre>
+                </div>
+              </template>
+            </details>
+          </template>
+        </div>
+      </div>
+    </template>
+    <div class="msg assistant" x-show="loading">
+      <div class="bubble"><div class="role">Copiloto</div><div class="text">A pensar…</div></div>
+    </div>
+  </div>
+
+  <form class="composer" @submit.prevent="send()">
+    <input
+      type="text"
+      x-model="input"
+      :disabled="loading"
+      placeholder="Ex.: quanto rende 2 milhões num DP de 1 ano?"
+      autofocus
+    />
+    <button type="submit" :disabled="loading || !input.trim()">Enviar</button>
+  </form>
+
+  <div class="suggestions">
+    <button type="button" @click="quick('Quanto rende 2 milhões num DP de 1 ano?')">DP 1 ano · 2M Kz</button>
+    <button type="button" @click="quick('Simule um crédito habitação de 30M Kz a 20 anos.')">Crédito habitação 30M · 20 anos</button>
+    <button type="button" @click="quick('Compare rentabilidade de um DP vs Obrigações do Tesouro para 5M Kz.')">DP vs OT · 5M Kz</button>
+  </div>
+</main>
+
+<footer>
+  Baseado em preçário público. Não-oficial. · <a href="https://github.com/rasgadocarlos2-jpg/bfa-copilot-web">github.com/rasgadocarlos2-jpg/bfa-copilot-web</a>
+</footer>
+
+<script>
+function chat() {
+  return {
+    messages: [],
+    input: '',
+    loading: false,
+    tariffBadge: 'preçário: a carregar…',
+    async init() {
+      try {
+        const r = await fetch('/api/tariff');
+        const j = await r.json();
+        const first = (j.info || '').split('\n')[0].slice(0, 120);
+        this.tariffBadge = first || 'preçário: activo';
+      } catch (_) {
+        this.tariffBadge = 'preçário: indisponível';
+      }
+    },
+    quick(t) { this.input = t; this.send(); },
+    async send() {
+      const text = this.input.trim();
+      if (!text || this.loading) return;
+      this.messages.push({ role: 'user', text });
+      this.input = '';
+      this.loading = true;
+      this.$nextTick(() => this.$refs.msgs.scrollTop = this.$refs.msgs.scrollHeight);
+      try {
+        const r = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text }),
+        });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({ detail: r.statusText }));
+          throw new Error(err.detail || 'erro');
+        }
+        const j = await r.json();
+        this.messages.push({ role: 'assistant', text: j.reply, tool_calls: j.tool_calls });
+      } catch (e) {
+        this.messages.push({ role: 'assistant', text: 'Erro: ' + e.message });
+      } finally {
+        this.loading = false;
+        this.$nextTick(() => this.$refs.msgs.scrollTop = this.$refs.msgs.scrollHeight);
+      }
+    },
+  };
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+services:
+  web:
+    build:
+      context: .
+      # bfa-mcp é copiado para ../bfa-mcp e bind-montado em build-time via COPY.
+      # Antes de `docker compose build`: cp -R ../bfa-mcp ./bfa-mcp-src
+      dockerfile: Dockerfile
+    container_name: bfa-copilot-web
+    ports:
+      - "8080:8080"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-5-20250929}
+      BFA_PROFILE: copilot
+      BFA_MCP_COMMAND: python
+      BFA_MCP_ARGS: "-m server"
+    restart: unless-stopped
