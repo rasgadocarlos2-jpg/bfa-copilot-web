@@ -12,3 +12,5 @@ dist/
 build/
 node_modules/
 .DS_Store
+uvicorn.log
+run_local.ps1

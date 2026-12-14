@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>BFA Copiloto Financeiro — Demo</title>
 <link rel="stylesheet" href="/static/styles.css" />
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.11/dist/purify.min.js"></script>
 <script defer src="https://unpkg.com/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </head>
 <body x-data="chat()" x-init="init()">
@@ -29,14 +31,14 @@
       <div class="msg" :class="m.role">
         <div class="bubble">
           <div class="role" x-text="m.role === 'user' ? 'Você' : 'Copiloto'"></div>
-          <div class="text" x-text="m.text"></div>
+          <div class="text" x-show="m.role === 'user'" x-text="m.text"></div>
+          <div class="text md" x-show="m.role !== 'user'" x-html="renderMd(m.text)"></div>
           <template x-if="m.tool_calls && m.tool_calls.length">
             <details class="tools">
-              <summary x-text="`Ferramentas chamadas (${m.tool_calls.length})`"></summary>
+              <summary x-text="`Fontes (${m.tool_calls.length})`"></summary>
               <template x-for="(t, j) in m.tool_calls" :key="j">
                 <div class="tool">
                   <code x-text="t.name"></code>
-                  <pre x-text="JSON.stringify(t.input, null, 2)"></pre>
                 </div>
               </template>
             </details>
@@ -87,6 +89,10 @@ function chat() {
       } catch (_) {
         this.tariffBadge = 'preçário: indisponível';
       }
+    },
+    renderMd(t) {
+      const html = window.marked ? window.marked.parse(t || '', { breaks: true }) : t;
+      return window.DOMPurify ? window.DOMPurify.sanitize(html) : html;
     },
     quick(t) { this.input = t; this.send(); },
     async send() {

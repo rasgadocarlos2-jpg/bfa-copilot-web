@@ -6,9 +6,12 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import secrets
+
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.responses import FileResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -33,6 +36,23 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="BFA Copiloto Web", version="0.1.0", lifespan=lifespan)
+_basic = HTTPBasic(auto_error=False)
+
+
+def _require_auth(creds: HTTPBasicCredentials | None = Depends(_basic)) -> str:
+    """HTTP Basic auth. Enforced quando APP_PASSWORD está definido."""
+    expected = os.getenv("APP_PASSWORD")
+    if not expected:
+        return "anonymous"
+    if creds is None or not secrets.compare_digest(
+        creds.username, os.getenv("APP_USER", "bfa")
+    ) or not secrets.compare_digest(creds.password, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Credenciais inválidas",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    return creds.username
 
 
 class ChatRequest(BaseModel):
@@ -50,7 +70,7 @@ async def health() -> dict:
 
 
 @app.get("/api/tariff")
-async def tariff() -> dict:
+async def tariff(_: str = Depends(_require_auth)) -> dict:
     try:
         text = await _mcp.call_tool("bfa_tariff_info", {})
     except Exception as exc:  # noqa: BLE001
@@ -59,9 +79,11 @@ async def tariff() -> dict:
 
 
 @app.post("/api/chat", response_model=ChatResponse)
-async def chat(req: ChatRequest) -> ChatResponse:
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        raise HTTPException(status_code=500, detail="ANTHROPIC_API_KEY não configurada.")
+async def chat(req: ChatRequest, _: str = Depends(_require_auth)) -> ChatResponse:
+    provider = os.getenv("LLM_PROVIDER", "groq").lower()
+    key_env = "GROQ_API_KEY" if provider == "groq" else "ANTHROPIC_API_KEY"
+    if not os.getenv(key_env):
+        raise HTTPException(status_code=500, detail=f"{key_env} não configurada.")
     try:
         result = await run_chat(req.message, mcp=_mcp)
     except Exception as exc:  # noqa: BLE001
@@ -74,5 +96,5 @@ if STATIC_DIR.is_dir():
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     @app.get("/")
-    async def index() -> FileResponse:
+    async def index(_: str = Depends(_require_auth)) -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
